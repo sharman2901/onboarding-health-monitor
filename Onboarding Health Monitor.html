@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onboarding Health Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operating dashboard a leadership team reads weekly
+   IDEA a sports-federation style report: finding and figures in a colour band, then the evidence
+   PICTURE retention curves split by how long clients waited to go live
+   COLOUR sky #4fb3e8 band, ink #10223a, orange #ff7a1a for what needs action; night #0b1726
+   TYPE Outfit 600 for titles and figures, Inter for text
+   LAYOUT band with finding and five figures; filters; funnel beside curves; cohorts; churn and alerts; reconciliation; method */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8eef6);--mute:light-dark(#51627a,#9fb0c6);--sky:#4fb3e8;--band:light-dark(#4fb3e8,#123a5c);--bandink:light-dark(#0b1f36,#eaf4fb);--org:#ff7a1a;--line:light-dark(#d9e2ec,#22354d);--panel:light-dark(#f4f8fb,#0f2035)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.fig-n{font-family:Outfit,Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h2{font-size:24px;font-weight:600;margin-bottom:6px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.note{font-size:13px;color:var(--mute)}
+.lead{color:var(--mute);margin:0 0 14px;max-width:70ch}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-weight:600;text-align:left;color:var(--mute);border-bottom:1px solid var(--line);padding:8px 6px}
+td{border-bottom:1px solid var(--line);padding:8px 6px;vertical-align:top}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:var(--bandink)}
+.top h1{font-size:clamp(30px,4.2vw,48px);font-weight:700;max-width:22ch;text-wrap:balance}
+.top .sub{margin:12px 0 22px;max-width:68ch;font-size:17px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:12px}
+.kpi{background:light-dark(#ffffffcc,#0b1726aa);border-radius:10px;padding:14px;color:var(--ink)}
+.kpi .fig-n{font-size:clamp(28px,3vw,38px);font-weight:600;white-space:nowrap}
+.kpi .lab{font-size:14px;font-weight:500}
+.kpi .chg{font-size:13px;color:var(--mute)}
+.kpi.warn .fig-n{color:var(--org)}
+.tag{display:inline-block;font-size:13px;margin-top:14px;opacity:.85}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <h1 id="finding">Clients who wait longer to go live leave sooner</h1>
+    <p class="sub" id="findsub">Onboarding, activation and retention across every client account, from signed deal to month 18.</p>
+    <div class="kpis" id="kpis"></div>
+    <span class="tag">Sample data: 600 fictional client accounts (see <a href="#notes" style="color:inherit">notes and method</a>). Designed by Sharmila Sengupta Chowdhry, built with Claude.</span>
+  </div>
+</header>
+
+<style>
+.filters{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end}
+.filters label{display:grid;gap:4px;font-size:14px;font-weight:500}
+select,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
+button{cursor:pointer;font-weight:500}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+</style>
+<section class="band" style="padding-block:20px;border-bottom:1px solid var(--line)">
+  <div class="wrap filters">
+    <label for="fSeg">Segment<select id="fSeg"></select></label>
+    <label for="fRole">Role placed<select id="fRole"></select></label>
+    <label for="fCh">Acquisition channel<select id="fCh"></select></label>
+    <button id="reset" type="button">Reset filters</button>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.frow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.frow .bar{height:22px;background:var(--sky);border-radius:4px}
+.frow.hot .bar{background:var(--org)}
+.frow .meta{font-size:13px;color:var(--mute);grid-column:2/4}
+.fig{position:relative;min-height:340px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+</style>
+<section class="band">
+  <div class="wrap two">
+    <div class="panel">
+      <h2>Onboarding funnel</h2>
+      <p class="lead" id="funlead"></p>
+      <div id="funnel"></div>
+    </div>
+    <div class="panel">
+      <h2 id="survh">Logo retention by time to go live</h2>
+      <p class="lead">Share of clients still active, by months since going live. Kaplan–Meier estimate, so recent clients count only for the months they've been with us.</p>
+      <div class="fig" id="survfig"><svg id="surv" role="img" aria-label="Retention curves by time to go live"></svg></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.heat td.c{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;border:2px solid var(--bg)}
+.seg{display:inline-flex;gap:6px;margin-bottom:12px}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="wrap panel">
+    <h2>Cohort retention</h2>
+    <p class="lead" id="cohlead"></p>
+    <div class="seg" role="group" aria-label="Retention measure">
+      <button id="mLogo" type="button" aria-pressed="true">Logo</button>
+      <button id="mRev" type="button" aria-pressed="false">Revenue</button>
+    </div>
+    <div class="scroll"><table class="heat" id="heat"></table></div>
+  </div>
+</section>
+
+<style>
+.crow{display:grid;grid-template-columns:10em minmax(0,1fr) 4.5em;gap:10px;align-items:center;margin:6px 0}
+.crow .b{height:16px;border-radius:3px;background:var(--org)}
+.crow .b.l{background:var(--mute);opacity:.55}
+.score{font-weight:600;font-variant-numeric:tabular-nums}
+.score.bad{color:var(--org)}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="wrap two">
+    <div class="panel">
+      <h2>Where churn comes from</h2>
+      <p class="lead">Clients lost in their first 90 days (orange) versus later (grey), as a share of clients observed for at least 90 days.</p>
+      <div id="churn"></div>
+    </div>
+    <div class="panel">
+      <h2>At-risk active clients</h2>
+      <p class="lead" id="risklead"></p>
+      <div class="scroll"><table class="stack" id="risk"></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap panel">
+    <h2>Does the health score predict churn?</h2>
+    <p class="lead" id="modellead"></p>
+    <div class="two">
+      <div class="scroll"><table class="stack" id="model"></table></div>
+      <div class="kpis" id="modelperf" style="align-content:start"></div>
+    </div>
+    <p class="note">The first version used weights chosen by judgement. These are replaced by a logistic regression fitted on past outcomes, converted to points. Tested on the same clients it was fitted on; with real data, test it on clients held back from the fit.</p>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap panel">
+    <h2 id="recon-h">CRM and billing don't agree</h2>
+    <p class="lead" id="reconlead"></p>
+    <div class="two"><div class="scroll"><table class="stack" id="recsum"></table></div><div class="scroll"><table class="stack" id="recon"></table></div></div>
+  </div>
+</section>
+
+<style>
+.meth{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:24px}
+.meth dt{font-weight:600}.meth dd{margin:0 0 10px;color:var(--mute)}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;font-size:13px;overflow-x:auto}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2 id="notes">Notes and method</h2>
+    <p class="lead">Read this before the numbers above. It says what the data is, how each figure is built, and what the page can and can't tell you.</p>
+    <div class="meth">
+      <dl>
+        <dt>The data is fictional</dt><dd>600 client accounts generated by a script to behave like a managed remote-staffing business. No real company's data is used. Patterns were built in on purpose, so the page shows the method, not facts about any business.</dd>
+        <dt>Time to go live</dt><dd>Days from signed deal to the assistant's first working day.</dd>
+        <dt>Logo and revenue retention</dt><dd>Logo retention counts clients. Revenue retention is a cohort's current monthly revenue over its starting revenue, so it can exceed 100% when clients add assistants.</dd>
+        <dt>Kaplan–Meier</dt><dd>Recent clients count only for the months they've been with us, so new clients aren't mistaken for loyal ones.</dd>
+        <dt>Stuck</dt><dd>An onboarding account that has sat in its stage longer than 75% of past accounts took.</dd>
+        <dt>Health score</dt><dd>Starts at 100 and deducts points for each warning signal. The first weights were a judgement; they are now fitted by logistic regression on past outcomes and converted to points, so every 20 points lower doubles the odds of leaving. At risk means scoring as low as the riskiest fifth of past clients.</dd>
+        <dt>Limits</dt><dd>Correlation, not proof: slow starts may cluster in harder roles, so check the finding within each role using the filters. Small groups (under 10 clients) are hidden. The model is tested on the clients it learned from, which flatters it.</dd>
+        <dt>On real data</dt><dd>Replace the generator with exports from the CRM, billing and support systems; reconcile them first; fit the score on one period and test it on the next; review the weights each quarter.</dd>
+      </dl>
+      <div>
+        <p class="note" style="margin-top:0">The early-life churn query, as it would run on the warehouse:</p>
+        <pre id="sql">SELECT
+  CASE WHEN days_to_live &lt;= 14 THEN '14 days or less'
+       WHEN days_to_live &lt;= 21 THEN '15 to 21 days'
+       ELSE 'over 21 days' END            AS wait_bucket,
+  COUNT(*)                               AS clients,
+  AVG(CASE WHEN churn_date &lt; live_date + 90
+           THEN 1.0 ELSE 0 END)          AS lost_first_90_days
+FROM client_accounts
+WHERE live_date &lt;= CURRENT_DATE - 90
+GROUP BY 1
+ORDER BY 1;</pre>
+        <button id="copy" type="button">Copy query</button> <span class="note" id="copied" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const DAY=864e5, base=Date.UTC(2025,0,1), now=new Date(), T=Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-base)/DAY), MO=30.44;
+let seed=20261206; const r=()=>(seed=seed*16807%2147483647)/2147483647;
+const pick=w=>{let x=r()*w.reduce((a,b)=>a+b,0);for(let i=0;i<w.length;i++){x-=w[i];if(x<0)return i}return w.length-1};
+const ROLES=[['Executive assistant',2200],['Customer service',1800],['Healthcare admin',2400],['Bookkeeper',2600]];
+const nrm=()=>Math.sqrt(-2*Math.log(r()||1e-9))*Math.cos(2*Math.PI*r());
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v)), lg=t=>1/(1+Math.exp(-t));
+/* signals depend on a hidden risk level z: higher z, worse signals. Each signal reacts with a different strength, so the model has something real to find */
+const sig=z=>({hrs:cl(.93-.12*z+.08*nrm(),.3,1.05),tix:Math.max(0,Math.round(1+.3*z+1.1*nrm())),rep:r()<lg(-2.5+1.3*z)?(r()<.25?2:1):0,late:r()<lg(-2.4+.6*z)?(r()<.3?2:1):0,csat:+cl(4.1-.6*z+.45*nrm(),1,5).toFixed(1)});
+const SEGS=['Small business','Mid-market'], CHS=['Referral','Paid search','Outbound','Partner'];
+const STAGES=['Signed','Kickoff call','Shortlist sent','Assistant matched','Live'];
+const fmt$=v=>'$'+Math.round(v).toLocaleString('en-US');
+const pct=v=>(v*100).toFixed(0)+'%';
+const med=a=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+const q=(a,p)=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(p*s.length))]};
+const dstr=d=>new Date(base+d*DAY).toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});
+
+/* ---- generate accounts ---- */
+const A=[];
+for(let i=0;i<600;i++){
+  const role=pick([4,3,2,2]), seg=pick([7,3]), ch=pick([3,3,2,2]);
+  const signed=Math.floor(r()*(T-2));
+  const d=[1+Math.floor(r()*4), 3+r()*6+(role==2?5:role==3?2:0)+(r()<.12?10+r()*15:0), 2+r()*7, 1+r()*5].map(Math.round);
+  const at=[signed];for(const x of d)at.push(at[at.length-1]+x);
+  const ttl=at[4]-signed, live=at[4]<=T?at[4]:null;
+  const seats0=1+Math.floor(r()*r()*4), mrr0=seats0*ROLES[role][1];
+  const a={id:1000+i,role,seg,ch,signed,at,ttl,live,mrr0,mrrNow:mrr0,churn:null,expM:null};
+  if(live!=null){
+    const mo=Math.floor((T-live)/MO);
+    const bm=k=>ttl>21?(k<3?2.3:1.2):ttl>14?(k<3?1.4:1.05):1;
+    const cm=[.7,1.4,1.05,.9][ch]*(role==2?1.2:1)*(seg==1?.8:1);
+    for(let k=0;k<mo;k++){if(r()<.021*(k<3?2.4:1)*bm(k)*cm){a.churn=Math.min(T,Math.round(live+(k+r())*MO));break}}
+    if(a.churn==null&&mo>=4&&r()<.28){a.expM=3+Math.floor(r()*(mo-3));a.mrrNow=mrr0+ROLES[role][1]}
+    Object.assign(a,sig(a.churn!=null?1.1+nrm():.1+1.1*nrm()));
+  }
+  /* billing vs CRM */
+  a.crm=a.churn==null?a.mrrNow:0;a.bill=a.crm;a.issue=null;
+  if(live!=null){const x=r();
+    if(a.churn==null&&x<.035){a.bill=a.crm+ROLES[role][1];a.issue='Extra assistant billed, not in CRM'}
+    else if(a.churn==null&&x<.06){a.bill=Math.round(a.crm*.85);a.issue='Discount in billing, not in CRM'}
+    else if(a.churn!=null&&x<.09){a.bill=a.mrr0;a.issue='Churned in CRM, still billed'}
+    else if(a.churn==null&&x<.075){a.crm=a.crm*2;a.issue='Duplicate CRM record'}
+  }
+  A.push(a);
+}
+
+/* ---- fit the health score: logistic regression on past outcomes ---- */
+const feat=a=>[1-Math.min(a.hrs,1),a.tix,a.rep,a.late,a.csat<3?1:0];
+const FN=['Each 10% of contracted hours unused','Each open support ticket','Each assistant replacement request','Each late invoice','Satisfaction below 3 out of 5'], UNIT=[.1,1,1,1,1], JUDGE=[9,4,12,8,12];
+const TR=A.filter(a=>a.live!=null&&((a.churn!=null&&a.churn-a.live>=60)||(a.churn==null&&T-a.live>=120)));
+const X=TR.map(feat), Y=TR.map(a=>a.churn!=null?1:0), P=5, mu=[], sd=[];
+for(let j=0;j<P;j++){const c=X.map(x=>x[j]),m=c.reduce((t,v)=>t+v,0)/c.length;mu.push(m);sd.push(Math.sqrt(c.reduce((t,v)=>t+(v-m)**2,0)/c.length)||1)}
+const Zs=X.map(x=>x.map((v,j)=>(v-mu[j])/sd[j]));
+let w=Array(P).fill(0), b0=0;
+for(let it=0;it<3000;it++){const gw=Array(P).fill(0);let gb=0;Zs.forEach((z,i)=>{const e=lg(b0+z.reduce((t,v,j)=>t+v*w[j],0))-Y[i];gb+=e;z.forEach((v,j)=>gw[j]+=e*v)});b0-=.5*gb/Zs.length;w=w.map((v,j)=>v-.5*(gw[j]/Zs.length+.01*v))}
+const coef=w.map((v,j)=>v/sd[j]), PDO=20/Math.LN2, PTS=coef.map(c=>Math.max(0,c*PDO));
+const health=a=>Math.max(0,Math.min(100,Math.round(100-feat(a).reduce((t,v,j)=>t+v*PTS[j],0))));
+for(const a of A){if(a.live==null)continue;a.score=health(a);const why=[];
+  if(a.hrs<.8)why.push(`using ${Math.round(a.hrs*100)}% of contracted hours`);if(a.rep)why.push(`${a.rep} replacement request${a.rep>1?'s':''}`);if(a.tix>=3)why.push(`${a.tix} open tickets`);if(a.late)why.push(`${a.late} late invoice${a.late>1?'s':''}`);if(a.csat<3)why.push(`satisfaction ${a.csat} out of 5`);a.why=why}
+/* how well does it separate leavers from stayers? */
+const ch1=TR.filter(a=>a.churn!=null), ch0=TR.filter(a=>a.churn==null);
+let wins=0;for(const c of ch1)for(const s0 of ch0)wins+=c.score<s0.score?1:c.score==s0.score?.5:0;
+const AUC=wins/(ch1.length*ch0.length||1);
+const ranked=[...TR].sort((x,y)=>x.score-y.score), top=ranked.slice(0,Math.round(TR.length*.2));
+const PREC=top.filter(a=>a.churn!=null).length/top.length, REC=top.filter(a=>a.churn!=null).length/ch1.length, BASE=ch1.length/TR.length;
+const CUT=top[top.length-1].score;
+
+/* ---- filters ---- */
+const opt=(id,arr)=>{document.getElementById(id).innerHTML='<option value="-1">All</option>'+arr.map((x,i)=>`<option value="${i}">${x}</option>`).join('')};
+opt('fSeg',SEGS);opt('fRole',ROLES.map(x=>x[0]));opt('fCh',CHS);
+const F={seg:-1,role:-1,ch:-1}, M={rev:false};
+const sel=()=>A.filter(a=>(F.seg<0||a.seg==F.seg)&&(F.role<0||a.role==F.role)&&(F.ch<0||a.ch==F.ch));
+const bucket=a=>a.ttl<=14?0:a.ttl<=21?1:2, BN=['14 days or less','15 to 21 days','Over 21 days'];
+
+/* Kaplan-Meier on months since live */
+const km=(arr,max=18)=>{const out=[1];let s=1;for(let m=1;m<=max;m++){let n=0,dd=0;for(const a of arr){const end=a.churn??T, t=(end-a.live)/MO;if(t>=m-1){if(a.churn!=null&&t<m){n++;dd++}else if(t>=m)n++;else if(a.churn==null&&t<m){}}}
+  if(n<8){out.push(null);continue}s*=1-dd/n;out.push(s)}return out};
+const early=arr=>{const o=arr.filter(a=>T-a.live>=90);if(!o.length)return[0,0,0];const e=o.filter(a=>a.churn!=null&&a.churn-a.live<90).length,l=o.filter(a=>a.churn!=null&&a.churn-a.live>=90).length;return[e/o.length,l/o.length,o.length]};
+
+const render=()=>{
+  const S=sel(), L=S.filter(a=>a.live!=null), act=L.filter(a=>a.churn==null);
+  /* finding */
+  const e0=early(L.filter(a=>bucket(a)==0))[0], e2=early(L.filter(a=>bucket(a)==2))[0];
+  const ratio=e0>0?e2/e0:0;
+  document.getElementById('finding').textContent=ratio>=1.3?`Clients who wait over 21 days to go live are ${ratio.toFixed(1)}× as likely to leave in their first 90 days`:'Time to go live has little effect on early churn in this slice';
+  document.getElementById('findsub').textContent=`${pct(e2)} of slow starts are lost in their first 90 days, against ${pct(e0)} of clients live within two weeks. Shortening the wait for a shortlist is the biggest lever on retention.`;
+  /* kpis */
+  const rec=L.filter(a=>a.live>T-90).map(a=>a.ttl), prev=L.filter(a=>a.live<=T-90&&a.live>T-180).map(a=>a.ttl);
+  const mNow=med(rec), mPrev=med(prev), k=km(L), k3=k[3]??0, k12=k[12]??0;
+  const c12=L.filter(a=>T-a.live>=365), nrr=c12.length?c12.reduce((s,a)=>s+(a.churn!=null&&a.churn-a.live<365?0:(a.expM!=null&&a.expM<=12?a.mrrNow:a.mrr0)),0)/c12.reduce((s,a)=>s+a.mrr0,0):0;
+  const risk=act.filter(a=>a.score<=CUT);
+  const ob=onboarding(S);
+  const chg=mNow-mPrev;
+  const K=[
+    [mNow.toFixed(0)+' days','Median time to go live',`${chg==0?'No change':`${chg>0?'▲':'▼'} ${Math.abs(chg).toFixed(0)} day${Math.abs(chg)==1?'':'s'}`} vs prior 90 days`,chg>0],
+    [pct(k3),'Still active at 90 days',`${L.length} clients gone live`,false],
+    [pct(k12),'Logo retention at 12 months','Kaplan–Meier estimate',false],
+    [pct(nrr),'Revenue retention at 12 months',`${c12.length} clients live a year or more`,false],
+    [String(ob.stuck),'Onboardings stuck',`of ${ob.open} in progress`,ob.stuck>0],
+    [String(risk.length),'Active clients at risk',`${fmt$(risk.reduce((s,a)=>s+a.mrrNow,0))} monthly revenue`,risk.length>0]];
+  document.getElementById('kpis').innerHTML=K.map(x=>`<div class="kpi${x[3]?' warn':''}"><div class="fig-n">${x[0]}</div><div class="lab">${x[1]}</div><div class="chg">${x[2]}</div></div>`).join('');
+  /* funnel */
+  const maxN=S.length||1;
+  document.getElementById('funnel').innerHTML=ob.rows.map((x,i)=>`<div class="frow${x.hot?' hot':''}"><div>${STAGES[i]}</div><div><div class="bar" style="width:${(x.n/maxN*100).toFixed(1)}%"></div></div><div class="num">${x.n}</div>${i?`<div class="meta">Median ${x.med} days to reach (75% within ${x.p75}) · ${x.wait} waiting here now${x.stuck?`, <b style="color:var(--org)">${x.stuck} stuck</b>`:''}</div>`:''}</div>`).join('');
+  const hot=ob.rows.find(x=>x.hot);
+  document.getElementById('funlead').textContent=hot?`The slowest step is reaching "${STAGES[ob.rows.indexOf(hot)]}": a median of ${hot.med} days, the longest wait in onboarding.`:'';
+  /* survival */
+  survData=[0,1,2].map(b=>({b,k:km(L.filter(a=>bucket(a)==b))}));drawSurv();
+  /* cohorts */
+  drawHeat(L);
+  /* churn breakdown */
+  const grp=(name,arr,f)=>`<p class="note" style="margin:14px 0 4px;font-weight:600;color:var(--ink)">${name}</p>`+arr.map((n,i)=>{const[e,l,c]=early(L.filter(a=>f(a)==i));return c<10?'':`<div class="crow"><div>${n}</div><div style="display:flex;gap:2px"><div class="b" style="width:${e*200}%"></div><div class="b l" style="width:${l*200}%"></div></div><div class="num">${pct(e)} · ${pct(l)}</div></div>`}).join('');
+  document.getElementById('churn').innerHTML=grp('By role placed',ROLES.map(x=>x[0]),a=>a.role)+grp('By acquisition channel',CHS,a=>a.ch)+grp('By time to go live',BN,bucket);
+  /* risk */
+  const R=[...risk].sort((a,b)=>a.score-b.score).slice(0,10);
+  document.getElementById('risklead').textContent=risk.length?`${risk.length} active clients score ${CUT} or below, the level that marks the riskiest fifth of past clients. The ten weakest, with the signals behind each score:`:`No active clients score ${CUT} or below in this slice.`;
+  document.getElementById('risk').innerHTML=R.length?'<thead><tr><th>Client</th><th>Role</th><th class="num">Months live</th><th class="num">Monthly revenue</th><th class="num">Score</th><th>Why</th></tr></thead><tbody>'+R.map(a=>`<tr><td data-l="Client">#${a.id}</td><td data-l="Role">${ROLES[a.role][0]}</td><td data-l="Months live" class="num">${Math.floor((T-a.live)/MO)}</td><td data-l="Monthly revenue" class="num">${fmt$(a.mrrNow)}</td><td data-l="Score" class="num score bad">${a.score}</td><td data-l="Why">${a.why.join('; ')||'several small signals'}</td></tr>`).join('')+'</tbody>':'';
+  /* recon */
+  const I=S.filter(a=>a.issue);const gap=I.reduce((s,a)=>s+(a.bill-a.crm),0);const types=[...new Set(I.map(a=>a.issue))];
+  document.getElementById('recon-h').textContent=`CRM and billing disagree on ${I.length} accounts`;
+  document.getElementById('reconlead').textContent=I.length?`Net difference: ${fmt$(Math.abs(gap))} a month ${gap>0?'more billed than the CRM shows':'less billed than the CRM shows'}. Billing is right where an invoice was paid; the CRM is right where a contract was signed. Largest eight below.`:'No mismatches in this slice.';
+  const TY=types.map(t=>{const g=I.filter(a=>a.issue==t);return[t,g.length,g.reduce((s,a)=>s+(a.bill-a.crm),0)]}).sort((a,b)=>Math.abs(b[2])-Math.abs(a[2]));
+  document.getElementById('recsum').innerHTML=I.length?'<thead><tr><th>Issue</th><th class="num">Accounts</th><th class="num">Monthly difference</th></tr></thead><tbody>'+TY.map(t=>`<tr><td data-l="Issue">${t[0]}</td><td data-l="Accounts" class="num">${t[1]}</td><td data-l="Monthly difference" class="num">${t[2]>0?'+':'−'}${fmt$(Math.abs(t[2]))}</td></tr>`).join('')+'</tbody>':'';
+  document.getElementById('recon').innerHTML=I.length?'<thead><tr><th>Client</th><th>Issue</th><th class="num">CRM monthly</th><th class="num">Billed monthly</th><th class="num">Difference</th><th>Source of truth</th></tr></thead><tbody>'+[...I].sort((a,b)=>Math.abs(b.bill-b.crm)-Math.abs(a.bill-a.crm)).slice(0,8).map(a=>`<tr><td data-l="Client">#${a.id}</td><td data-l="Issue">${a.issue}</td><td data-l="CRM monthly" class="num">${fmt$(a.crm)}</td><td data-l="Billed monthly" class="num">${fmt$(a.bill)}</td><td data-l="Difference" class="num">${a.bill-a.crm>0?'+':'−'}${fmt$(Math.abs(a.bill-a.crm))}</td><td data-l="Source of truth">${a.issue.startsWith('Extra')||a.issue.startsWith('Discount')?'Check contract, then update CRM':a.issue.startsWith('Duplicate')?'Merge CRM records':'Stop billing, issue credit'}</td></tr>`).join('')+'</tbody>':'';
+};
+
+function onboarding(S){
+  const rows=[{n:S.length}];let open=0,stuck=0;
+  for(let s=1;s<5;s++){
+    const done=S.filter(a=>a.at[s]<=T), durs=done.map(a=>a.at[s]-a.at[s-1]), p75=q(durs,.75);
+    const waiting=S.filter(a=>a.at[s-1]<=T&&a.at[s]>T), st=waiting.filter(a=>T-a.at[s-1]>p75).length;
+    open+=waiting.length;stuck+=st;
+    rows.push({n:done.length,med:Math.round(med(durs)),p75,wait:waiting.length,stuck:st});
+  }
+  const meds=rows.slice(1).map(x=>x.med), mx=Math.max(...meds), others=meds.reduce((a,b)=>a+b,0)-mx;
+  rows.slice(1).forEach(x=>x.hot=x.med==mx);
+  return{rows,open,stuck};
+}
+
+let survData=[];
+const sv=document.getElementById('surv');
+const drawSurv=()=>{
+  const W=sv.clientWidth,H=sv.clientHeight;if(!W||!H)return;
+  const ml=44,mr=W<520?18:122,mt=16,mb=34,iw=W-ml-mr,ih=H-mt-mb;
+  const vals=survData.flatMap(d=>d.k.filter(v=>v!=null)), lo=Math.max(0,Math.floor((Math.min(...vals,1)-.05)*10)/10);
+  const x=m=>ml+m/18*iw, y=v=>mt+(1-v)/(1-lo)*ih;
+  const col=['var(--ink)','var(--sky)','var(--org)'];
+  let g='';
+  for(let v=lo;v<=1.0001;v+=.1){g+=`<line x1="${ml}" x2="${ml+iw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${ml-8}" y="${y(v)+4}" text-anchor="end">${Math.round(v*100)}%</text>`}
+  for(let m=0;m<=18;m+=W<520?6:3)g+=`<text x="${x(m)}" y="${H-10}" text-anchor="middle">${m}${m==18?' mo':''}</text>`;
+  survData.forEach(d=>{let p='',last=null,lm=0;d.k.forEach((v,m)=>{if(v==null)return;p+=(p?'L':'M')+x(m)+','+y(v)+(m<18&&d.k[m+1]!=null?' H'+x(m+1):'');last=v;lm=m});
+    g+=`<path d="${p}" fill="none" stroke="${col[d.b]}" stroke-width="${d.b==2?3.5:2.5}"/>`;
+    if(last!=null){const lx=W<520?x(lm)-4:x(lm)+8;g+=`<text x="${lx}" y="${y(last)+4+(d.b-1)*(W<520?14:0)}" text-anchor="${W<520?'end':'start'}" style="fill:${col[d.b]};font-weight:600">${W<520?['≤14d','15–21d','>21d'][d.b]:BN[d.b]}</text>`}});
+  sv.innerHTML=g;
+};
+const ro=new ResizeObserver(drawSurv);ro.observe(document.getElementById('survfig'));
+
+function drawHeat(L){
+  const cols=[1,3,6,9,12,18], qs=[];
+  for(let y=2025;y<=2026;y++)for(let k=0;k<4;k++){const s=Math.floor((Date.UTC(y,k*3,1)-base)/DAY),e=Math.floor((Date.UTC(y,k*3+3,1)-base)/DAY);if(s<T)qs.push({n:`Q${k+1} ${y}`,s,e})}
+  const rows=qs.map(c=>{const arr=L.filter(a=>a.live>=c.s&&a.live<c.e);return{c,arr,cells:cols.map(m=>{if(c.e+m*MO>T||arr.length<6)return null;
+    if(!M.rev)return arr.filter(a=>!(a.churn!=null&&a.churn-a.live<m*MO)).length/arr.length;
+    return arr.reduce((s,a)=>s+(a.churn!=null&&a.churn-a.live<m*MO?0:(a.expM!=null&&a.expM<=m?a.mrrNow:a.mrr0)),0)/arr.reduce((s,a)=>s+a.mrr0,0)})}});
+  document.getElementById('heat').innerHTML='<thead><tr><th>Went live</th><th class="num">Clients</th>'+cols.map(m=>`<th class="num">Month ${m}</th>`).join('')+'</tr></thead><tbody>'+rows.map(r=>`<tr><td>${r.c.n}</td><td class="num">${r.arr.length}</td>`+r.cells.map(v=>v==null?'<td class="c"></td>':`<td class="c" style="background:color-mix(in srgb,var(--sky) ${Math.max(8,Math.min(100,(v-.4)/.7*100)).toFixed(0)}%,var(--bg));color:${v>.85?'#0b1f36':'var(--ink)'}">${pct(v)}</td>`).join('')+'</tr>').join('')+'</tbody>';
+  const best=rows.filter(r=>r.cells[2]!=null);
+  document.getElementById('cohlead').textContent=(M.rev?'Revenue retained: current monthly revenue over starting revenue, including clients who added assistants. ':'Clients still active, by quarter they went live. ')+(best.length?`At month 6, cohorts range from ${pct(Math.min(...best.map(r=>r.cells[2])))} to ${pct(Math.max(...best.map(r=>r.cells[2])))}.`:'');
+}
+
+/* events */
+for(const [id,k] of [['fSeg','seg'],['fRole','role'],['fCh','ch']])document.getElementById(id).addEventListener('change',e=>{F[k]=+e.target.value;render()});
+document.getElementById('reset').addEventListener('click',()=>{F.seg=F.role=F.ch=-1;['fSeg','fRole','fCh'].forEach(id=>document.getElementById(id).value='-1');render()});
+const setM=rev=>{M.rev=rev;document.getElementById('mLogo').setAttribute('aria-pressed',!rev);document.getElementById('mRev').setAttribute('aria-pressed',rev);drawHeat(sel().filter(a=>a.live!=null))};
+document.getElementById('mLogo').addEventListener('click',()=>setM(false));
+document.getElementById('mRev').addEventListener('click',()=>setM(true));
+document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('sql').textContent);document.getElementById('copied').textContent='Copied'}catch(e){document.getElementById('copied').textContent='Select the text to copy'}});
+document.getElementById('model').innerHTML='<thead><tr><th>Signal</th><th class="num">First guess (points)</th><th class="num">Fitted from data (points)</th><th class="num">Effect on odds of leaving</th></tr></thead><tbody>'+FN.map((n,j)=>`<tr><td data-l="Signal">${n}</td><td data-l="First guess" class="num">${JUDGE[j]}</td><td data-l="Fitted from data" class="num"><b>${Math.round(PTS[j]*UNIT[j])}</b></td><td data-l="Effect on odds" class="num">×${Math.exp(coef[j]*UNIT[j]).toFixed(2)}</td></tr>`).join('')+'</tbody>';
+document.getElementById('modellead').textContent=`Fitted on ${TR.length} past clients: ${ch1.length} who left, scored on their signals 60 days before leaving, and ${ch0.length} who stayed at least four months. Every 20 points lower doubles the odds of leaving.`;
+document.getElementById('modelperf').innerHTML=`<div class="kpi"><div class="fig-n">${AUC.toFixed(2)}</div><div class="lab">Ranking accuracy (AUC)</div><div class="chg">0.5 is a coin toss, 1.0 is perfect</div></div><div class="kpi"><div class="fig-n">${pct(PREC)}</div><div class="lab">Of the riskiest fifth, share who left</div><div class="chg">against ${pct(BASE)} of all past clients</div></div><div class="kpi"><div class="fig-n">${pct(REC)}</div><div class="lab">Of all clients who left, share flagged</div><div class="chg">by the riskiest-fifth cut-off (score ${CUT} or below)</div></div>`;
+render();
+}
+</script>
+</body>
+</html>
